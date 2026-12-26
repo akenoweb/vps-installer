@@ -2,7 +2,7 @@
 # Remote bootstrap: download this repo and run setup.sh.
 set -euo pipefail
 
-DEFAULT_REPO_URL="git@github.com:akenoweb/vps-installer.git"
+DEFAULT_REPO_URL="https://github.com/akenoweb/vps-installer.git"
 INSTALL_DIR="${VPS_BOOTSTRAP_DIR:-/opt/vps-bootstrap}"
 REPO_URL="${VPS_BOOTSTRAP_REPO:-$DEFAULT_REPO_URL}"
 BRANCH="${VPS_BOOTSTRAP_BRANCH:-main}"
