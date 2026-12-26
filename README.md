@@ -23,32 +23,68 @@
 
 ## Как запустить на новой VPS
 
-После публикации репозитория достаточно одной команды в терминале сервера. `install.sh` сам скачает код и запустит установку.
+Репозиторий: `git@github.com:akenoweb/vps-installer.git`
+
+### Если репозиторий публичный
+
+Обычная raw-ссылка открывается без ключей:
 
 ```bash
-bash <(curl -fsSL <RAW_INSTALL_URL>)
+bash <(curl -fsSL https://raw.githubusercontent.com/akenoweb/vps-installer/main/install.sh)
 ```
 
 Если на пустой ОС ещё нет `curl`:
 
 ```bash
 apt-get update && apt-get install -y curl ca-certificates
-bash <(curl -fsSL <RAW_INSTALL_URL>)
+bash <(curl -fsSL https://raw.githubusercontent.com/akenoweb/vps-installer/main/install.sh)
 ```
 
-Для GitHub ссылка на скрипт выглядит так:
+### Если репозиторий приватный
+
+`https://raw.githubusercontent.com/...` для приватного репозитория не открывается. Серверу нужен отдельный доступ только на чтение.
+
+Надёжный способ для VPS — deploy key:
+
+1. На сервере создайте ключ:
+   ```bash
+   ssh-keygen -t ed25519 -f /root/.ssh/vps-installer -N ""
+   cat /root/.ssh/vps-installer.pub
+   ```
+2. GitHub → репозиторий `vps-installer` → Settings → Deploy keys → Add deploy key.
+3. Вставьте публичный ключ, write access не включайте.
+4. На сервере:
+   ```bash
+   cat >> /root/.ssh/config <<'EOF'
+   Host github.com
+     IdentityFile /root/.ssh/vps-installer
+     IdentitiesOnly yes
+   EOF
+   chmod 600 /root/.ssh/config /root/.ssh/vps-installer
+   apt-get update && apt-get install -y git ca-certificates
+   git clone git@github.com:akenoweb/vps-installer.git /opt/vps-bootstrap
+   bash /opt/vps-bootstrap/install.sh
+   ```
+
+Второй способ — fine-grained token только на чтение этого репозитория. Тогда можно скачать `install.sh` через GitHub API:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/<USER>/<REPO>/main/install.sh)
+export GITHUB_TOKEN=ghp_xxx
+apt-get update && apt-get install -y curl ca-certificates
+curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
+  -H "Accept: application/vnd.github.raw" \
+  "https://api.github.com/repos/akenoweb/vps-installer/contents/install.sh?ref=main" \
+  -o /tmp/install.sh
+bash /tmp/install.sh
 ```
 
-Перед этим в `install.sh` нужно прописать clone URL репозитория в `DEFAULT_REPO_URL`. Тогда серверу не нужно ничего клонировать вручную.
+Токен не кладите в git и не оставляйте в истории shell, если сервером пользуются несколько человек. Для постоянной VPS удобнее deploy key.
 
 Сразу с флагами:
 
 ```bash
-bash <(curl -fsSL <RAW_INSTALL_URL>) --yes
-bash <(curl -fsSL <RAW_INSTALL_URL>) --with caddy,go
+bash /opt/vps-bootstrap/install.sh --yes
+bash /opt/vps-bootstrap/install.sh --with caddy,go
 ```
 
 Если удобнее скопировать файлы вручную:

@@ -52,7 +52,7 @@ VPS bootstrap — быстрая первичная настройка пуст�
   sudo bash setup.sh --all            база + все наборы
   sudo bash setup.sh --profile web    готовый профиль
   sudo bash setup.sh --list           список наборов и профилей
-  bash <(curl -fsSL <RAW_INSTALL_URL>)  скачать и запустить по ссылке
+  bash /opt/vps-bootstrap/install.sh   запустить уже скачанную копию
 
 База ставится всегда:
   zsh + oh-my-zsh, docker, git, htop, mc,

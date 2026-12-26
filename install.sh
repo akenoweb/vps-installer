@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Remote bootstrap: download this repo and run setup.sh.
-# After the repository is published, put its clone URL into DEFAULT_REPO_URL.
 set -euo pipefail
 
-DEFAULT_REPO_URL=""
+DEFAULT_REPO_URL="git@github.com:akenoweb/vps-installer.git"
 INSTALL_DIR="${VPS_BOOTSTRAP_DIR:-/opt/vps-bootstrap}"
 REPO_URL="${VPS_BOOTSTRAP_REPO:-$DEFAULT_REPO_URL}"
 BRANCH="${VPS_BOOTSTRAP_BRANCH:-main}"
@@ -19,16 +18,19 @@ usage() {
   cat <<'EOF'
 Удалённый запуск VPS bootstrap по ссылке.
 
-После публикации репозитория:
-  bash <(curl -fsSL <RAW_INSTALL_URL>)
+Публичный репозиторий:
+  bash <(curl -fsSL https://raw.githubusercontent.com/akenoweb/vps-installer/main/install.sh)
 
-На пустой ОС, если ещё нет curl:
-  apt-get update && apt-get install -y curl ca-certificates
-  bash <(curl -fsSL <RAW_INSTALL_URL>)
+Приватный репозиторий, после deploy key на сервере:
+  git clone git@github.com:akenoweb/vps-installer.git /opt/vps-bootstrap
+  bash /opt/vps-bootstrap/install.sh
+
+Приватный репозиторий через token:
+  GITHUB_TOKEN=... bash <(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.raw" https://api.github.com/repos/akenoweb/vps-installer/contents/install.sh?ref=main)
 
 С флагами:
-  bash <(curl -fsSL <RAW_INSTALL_URL>) --yes
-  bash <(curl -fsSL <RAW_INSTALL_URL>) --with caddy,go
+  bash /opt/vps-bootstrap/install.sh --yes
+  bash /opt/vps-bootstrap/install.sh --with caddy,go
 
 Скрипт сам скачает репозиторий в /opt/vps-bootstrap и запустит setup.sh.
 Вручную клонировать ничего не нужно.
@@ -93,13 +95,42 @@ github_tarball_url() {
   return 1
 }
 
+github_https_url() {
+  local url="$1"
+  local owner repo
+  if [[ "$url" =~ github\.com[:/]([^/]+)/([^/.]+)(\.git)?$ ]]; then
+    owner="${BASH_REMATCH[1]}"
+    repo="${BASH_REMATCH[2]}"
+    printf 'https://github.com/%s/%s.git\n' "$owner" "$repo"
+    return 0
+  fi
+  return 1
+}
+
+auth_clone_url() {
+  local url="$1"
+  local https_url
+  if [[ -n "${GITHUB_TOKEN:-}" ]] && https_url="$(github_https_url "$url")"; then
+    printf 'https://x-access-token:%s@github.com/%s\n' "$GITHUB_TOKEN" "${https_url#https://github.com/}"
+    return 0
+  fi
+  printf '%s\n' "$url"
+}
+
 download_tarball() {
   local url="$1"
   local tarball_url tmp
+  local curl_args=(-fsSL)
   tarball_url="$(github_tarball_url "$url")" || return 1
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+    curl_args+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+  fi
   tmp="$(mktemp -d)"
-  info "Скачиваю архив ${tarball_url}"
-  curl -fsSL "$tarball_url" -o "${tmp}/repo.tar.gz"
+  info "Скачиваю архив репозитория"
+  if ! curl "${curl_args[@]}" "$tarball_url" -o "${tmp}/repo.tar.gz"; then
+    rm -rf "$tmp"
+    return 1
+  fi
   rm -rf "$INSTALL_DIR"
   mkdir -p "$INSTALL_DIR"
   tar -xzf "${tmp}/repo.tar.gz" -C "$INSTALL_DIR" --strip-components=1
@@ -108,9 +139,12 @@ download_tarball() {
 
 clone_repo() {
   local url="$1"
+  local clone_url
+  clone_url="$(auth_clone_url "$url")"
   info "Скачиваю ${url} в ${INSTALL_DIR}"
   rm -rf "$INSTALL_DIR"
-  git clone --depth 1 --branch "$BRANCH" "$url" "$INSTALL_DIR"
+  git clone --depth 1 --branch "$BRANCH" "$clone_url" "$INSTALL_DIR"
+  git -C "$INSTALL_DIR" remote set-url origin "$url"
 }
 
 sync_repo() {
@@ -119,9 +153,10 @@ sync_repo() {
 
   if [[ "$UPDATE" == "1" && -d "${INSTALL_DIR}/.git" ]]; then
     info "Обновляю ${INSTALL_DIR}"
-    git -C "$INSTALL_DIR" remote set-url origin "$url"
+    git -C "$INSTALL_DIR" remote set-url origin "$(auth_clone_url "$url")"
     git -C "$INSTALL_DIR" fetch --depth 1 origin "$BRANCH"
     git -C "$INSTALL_DIR" checkout -B "$BRANCH" "origin/${BRANCH}"
+    git -C "$INSTALL_DIR" remote set-url origin "$url"
     return 0
   fi
 
@@ -129,7 +164,7 @@ sync_repo() {
     return 0
   fi
 
-  if download_tarball "$url"; then
+  if [[ "$url" != git@* ]] && download_tarball "$url"; then
     return 0
   fi
 
