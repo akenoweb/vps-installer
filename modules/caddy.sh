@@ -3,6 +3,7 @@
 
 module_caddy() {
   info "Ставлю веб-сервер Caddy"
+  apt_update
   apt_install debian-keyring debian-archive-keyring apt-transport-https curl gnupg
 
   if [[ "$DRY_RUN" != "1" ]]; then

@@ -286,6 +286,7 @@ fi
 
 require_root
 detect_os
+apt_update
 
 if [[ "$ASSUME_YES" != "1" && -t 0 ]]; then
   interactive_menu

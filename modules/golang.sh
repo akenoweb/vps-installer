@@ -27,6 +27,7 @@ EOF
 
 module_golang() {
   info "Ставлю инструменты для сборки Go-приложений"
+  apt_update
   apt_install build-essential gcc make pkg-config git curl ca-certificates python3
 
   local version file arch tmp expected actual

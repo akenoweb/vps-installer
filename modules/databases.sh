@@ -91,6 +91,7 @@ EOF
 
 module_databases() {
   info "Ставлю PostgreSQL, Redis и ClickHouse"
+  apt_update
   apt_install postgresql postgresql-contrib redis-server
 
   if [[ "$DRY_RUN" != "1" ]]; then

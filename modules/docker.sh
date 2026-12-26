@@ -3,6 +3,7 @@
 
 module_docker() {
   info "Ставлю Docker Engine и Compose"
+  apt_update
   apt_install ca-certificates curl gnupg
 
   if [[ "$DRY_RUN" != "1" ]]; then
