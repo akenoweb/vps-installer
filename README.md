@@ -23,7 +23,7 @@
 
 ## Как запустить на новой VPS
 
-Репозиторий: `git@github.com:akenoweb/vps-installer.git`
+Репозиторий: `https://github.com/akenoweb/vps-installer`
 
 ### Если репозиторий публичный
 
@@ -33,11 +33,17 @@
 bash <(curl -fsSL https://raw.githubusercontent.com/akenoweb/vps-installer/main/install.sh)
 ```
 
+Поставить базу и все наборы:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/akenoweb/vps-installer/main/install.sh) --all
+```
+
 Если на пустой ОС ещё нет `curl`:
 
 ```bash
 apt-get update && apt-get install -y curl ca-certificates
-bash <(curl -fsSL https://raw.githubusercontent.com/akenoweb/vps-installer/main/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/akenoweb/vps-installer/main/install.sh) --all
 ```
 
 ### Если репозиторий приватный

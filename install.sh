@@ -68,8 +68,8 @@ have_cmd() {
 
 apt_install() {
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -y
-  apt-get install -y --no-install-recommends "$@"
+  apt-get -o DPkg::Lock::Timeout=180 update -y
+  apt-get -o DPkg::Lock::Timeout=180 install -y --no-install-recommends "$@"
 }
 
 ensure_fetch_tools() {

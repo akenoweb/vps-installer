@@ -159,40 +159,126 @@ user_home() {
   getent passwd "$user" | cut -d: -f6 || true
 }
 
-apt_is_locked() {
-  if have_cmd fuser; then
-    fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 \
-      || fuser /var/lib/dpkg/lock >/dev/null 2>&1 \
-      || fuser /var/lib/apt/lists/lock >/dev/null 2>&1
-    return $?
+APT_LOCK_HOLDER=""
+
+apt_lock_paths() {
+  printf '%s\n' \
+    /var/lib/dpkg/lock-frontend \
+    /var/lib/dpkg/lock \
+    /var/lib/apt/lists/lock \
+    /var/cache/apt/archives/lock
+}
+
+apt_lock_line_for_inode() {
+  local inode="$1"
+  [[ -r /proc/locks ]] || return 1
+  awk -v suffix=":${inode}" '
+    {
+      for (i = 1; i <= NF; i++) {
+        if ($i ~ (suffix "$")) {
+          print
+          exit
+        }
+      }
+    }
+  ' /proc/locks
+}
+
+apt_lock_pid_from_line() {
+  local line="$1"
+  awk '{
+    for (i = 1; i <= NF; i++) {
+      if ($i == "WRITE" || $i == "READ") {
+        print $(i + 1)
+        exit
+      }
+    }
+  }' <<<"$line"
+}
+
+apt_describe_pid() {
+  local pid="$1"
+  local args=""
+  if [[ -n "$pid" && "$pid" != "-1" ]]; then
+    args="$(ps -p "$pid" -o args= 2>/dev/null | head -n1 || true)"
   fi
-  pgrep -x apt-get >/dev/null 2>&1 \
+  if [[ -n "$args" ]]; then
+    printf '%s %s' "$pid" "$args"
+  elif [[ -n "$pid" ]]; then
+    printf 'pid %s' "$pid"
+  fi
+}
+
+apt_is_locked() {
+  local lock inode line pid holder=""
+  APT_LOCK_HOLDER=""
+
+  while IFS= read -r lock; do
+    [[ -e "$lock" ]] || continue
+    inode="$(stat -c '%i' "$lock" 2>/dev/null || true)"
+    [[ -n "$inode" ]] || continue
+    line="$(apt_lock_line_for_inode "$inode" || true)"
+    if [[ -n "$line" ]]; then
+      pid="$(apt_lock_pid_from_line "$line")"
+      holder="$(apt_describe_pid "$pid")"
+      APT_LOCK_HOLDER="${holder:-$lock}"
+      return 0
+    fi
+  done < <(apt_lock_paths)
+
+  if [[ -r /proc/locks ]]; then
+    return 1
+  fi
+
+  if have_cmd fuser; then
+    for lock in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock; do
+      pid="$(fuser "$lock" 2>/dev/null | awk '{ print $1; exit }')"
+      if [[ -n "$pid" ]]; then
+        APT_LOCK_HOLDER="$(apt_describe_pid "$pid")"
+        return 0
+      fi
+    done
+    return 1
+  fi
+
+  # Last resort on a system without /proc/locks and fuser.
+  # Do not match unattended-upgrade by name: Ubuntu keeps
+  # unattended-upgrade-shutdown running even when apt is idle.
+  if pgrep -x apt-get >/dev/null 2>&1 \
     || pgrep -x apt >/dev/null 2>&1 \
-    || pgrep -x dpkg >/dev/null 2>&1 \
-    || pgrep -f unattended-upgrade >/dev/null 2>&1
+    || pgrep -x dpkg >/dev/null 2>&1; then
+    APT_LOCK_HOLDER="apt/dpkg"
+    return 0
+  fi
+  return 1
 }
 
 wait_for_apt() {
   local i=0
+  local max=300
   while apt_is_locked; do
     i=$((i + 1))
-    if ((i > 90)); then
-      die "Пакетный менеджер занят слишком долго. Дождитесь окончания cloud-init/apt и запустите снова."
+    if ((i > max)); then
+      die "Пакетный менеджер занят слишком долго${APT_LOCK_HOLDER:+: $APT_LOCK_HOLDER}. Дождитесь окончания cloud-init/apt и запустите снова."
     fi
-    info "Жду освобождения apt (${i})..."
+    if [[ -n "$APT_LOCK_HOLDER" ]]; then
+      info "Жду освобождения apt (${i}): ${APT_LOCK_HOLDER}"
+    else
+      info "Жду освобождения apt (${i})..."
+    fi
     sleep 2
   done
 }
 
 apt_update() {
   wait_for_apt
-  run env DEBIAN_FRONTEND=noninteractive apt-get update -y
+  run env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 update -y
 }
 
 apt_install() {
   wait_for_apt
   run env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a \
-    apt-get install -y --no-install-recommends "$@"
+    apt-get -o DPkg::Lock::Timeout=180 install -y --no-install-recommends "$@"
 }
 
 service_enable_now() {
