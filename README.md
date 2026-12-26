@@ -23,7 +23,31 @@
 
 ## Как запустить на новой VPS
 
-Скопируйте каталог на сервер и выполните:
+Репозиторий должен быть доступен серверу по git: публичный HTTPS или SSH с ключом на этой машине.
+
+На пустой VPS, от root, подставьте свою git-ссылку:
+
+```bash
+apt-get update && apt-get install -y git ca-certificates
+git clone <GIT_URL> /opt/vps-bootstrap
+bash /opt/vps-bootstrap/install.sh
+```
+
+Одной строкой, если git уже стоит:
+
+```bash
+bash -c 'apt-get update && apt-get install -y git ca-certificates && git clone <GIT_URL> /opt/vps-bootstrap && bash /opt/vps-bootstrap/install.sh'
+```
+
+`install.sh` при повторном запуске делает `git pull` и снова вызывает `setup.sh`. Флаги настройки можно передать сразу:
+
+```bash
+bash /opt/vps-bootstrap/install.sh --yes
+bash /opt/vps-bootstrap/install.sh --with caddy,go
+bash /opt/vps-bootstrap/install.sh --repo <GIT_URL> --profile backend
+```
+
+Если удобнее скопировать файлы вручную:
 
 ```bash
 scp -r ./vps-bootstrap root@SERVER:/root/vps-bootstrap
