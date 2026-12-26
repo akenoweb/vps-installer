@@ -18,8 +18,11 @@
 | `go` | build-essential и официальный стабильный Go |
 | `databases` | PostgreSQL, Redis, ClickHouse только на localhost |
 | `monitoring` | Grafana, Prometheus, Mimir, Loki и Alloy: метрики хоста и journald-логи |
+| `silo` | S3-хранилище Silo, совместимое с MinIO, только на localhost |
 
 Профили: `base`, `web`, `backend`, `observe`, `full`.
+
+Набор `silo` ставит [PGSTY Silo](https://silo.pgsty.com/): поддерживаемый форк MinIO с тем же S3 API. Официальные бинарники MinIO Community больше не публикуются, а MinIO AIStor без лицензии не отдаёт S3. Флаг `--with minio` выбирает тот же набор. API слушает `127.0.0.1:9000`, консоль — `127.0.0.1:9001`. Логин и пароль лежат в `/root/.vps-bootstrap/credentials`. Клиент называется `mcli`, потому что пакет `mc` в базе — это Midnight Commander.
 
 ## Как запустить на новой VPS
 
@@ -90,7 +93,7 @@ bash /tmp/install.sh
 
 ```bash
 bash /opt/vps-bootstrap/install.sh --yes
-bash /opt/vps-bootstrap/install.sh --with caddy,go
+bash /opt/vps-bootstrap/install.sh --with caddy,go,silo
 ```
 
 Если удобнее скопировать файлы вручную:
@@ -106,7 +109,7 @@ bash setup.sh
 
 ```bash
 sudo bash setup.sh --yes
-sudo bash setup.sh --with caddy,go
+sudo bash setup.sh --with caddy,go,silo
 sudo bash setup.sh --profile backend
 sudo bash setup.sh --all
 sudo bash setup.sh --list
@@ -114,13 +117,13 @@ sudo bash setup.sh --list
 
 Полезные флаги: `--dry-run`, `--skip-base`, `--user deploy`.
 
-После установки переподключитесь, чтобы применились zsh и группа `docker`. Пароли Redis, ClickHouse и Grafana лежат в `/root/.vps-bootstrap/credentials`. Мониторинг слушает только `127.0.0.1`:
+После установки переподключитесь, чтобы применились zsh и группа `docker`. Пароли Redis, ClickHouse, Grafana и Silo лежат в `/root/.vps-bootstrap/credentials`. Мониторинг и S3 слушают только `127.0.0.1`:
 
 ```bash
-ssh -L 3000:127.0.0.1:3000 root@SERVER
+ssh -L 3000:127.0.0.1:3000 -L 9000:127.0.0.1:9000 -L 9001:127.0.0.1:9001 root@SERVER
 ```
 
-Grafana: `http://127.0.0.1:3000`, логин `admin`.
+Grafana: `http://127.0.0.1:3000`, логин `admin`. Консоль Silo: `http://127.0.0.1:9001`.
 
 ## Как расширять
 

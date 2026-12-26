@@ -30,7 +30,7 @@ usage() {
 
 С флагами:
   bash /opt/vps-bootstrap/install.sh --yes
-  bash /opt/vps-bootstrap/install.sh --with caddy,go
+  bash /opt/vps-bootstrap/install.sh --with caddy,go,silo
 
 Скрипт сам скачает репозиторий в /opt/vps-bootstrap и запустит setup.sh.
 Вручную клонировать ничего не нужно.

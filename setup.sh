@@ -27,6 +27,8 @@ export REPO_ROOT
 . "${REPO_ROOT}/modules/databases.sh"
 # shellcheck source=modules/monitoring.sh
 . "${REPO_ROOT}/modules/monitoring.sh"
+# shellcheck source=modules/silo.sh
+. "${REPO_ROOT}/modules/silo.sh"
 
 ASSUME_YES=0
 SKIP_BASE=0
@@ -39,6 +41,7 @@ OPTIONAL_GROUPS=(
   "go|Go|Компиляторы и официальный toolchain для сборки Go"
   "databases|Базы данных|PostgreSQL, Redis, ClickHouse на localhost"
   "monitoring|Мониторинг|Grafana, Prometheus, Mimir и сбор логов сервера"
+  "silo|Silo|S3-хранилище, совместимое с MinIO, на localhost"
 )
 
 usage() {
@@ -63,6 +66,7 @@ VPS bootstrap — быстрая первичная настройка пуст�
   go            сборка Go-приложений
   databases     PostgreSQL, Redis, ClickHouse
   monitoring    Grafana, Prometheus, Mimir, логи
+  silo          S3-хранилище Silo, совместимое с MinIO
 
 Профили:
   base          только база
@@ -84,9 +88,17 @@ VPS bootstrap — быстрая первичная настройка пуст�
 EOF
 }
 
+normalize_group() {
+  case "$1" in
+    minio) printf 'silo' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
 group_known() {
   local needle="$1"
   local row id
+  needle="$(normalize_group "$needle")"
   for row in "${OPTIONAL_GROUPS[@]}"; do
     id="${row%%|*}"
     [[ "$id" == "$needle" ]] && return 0
@@ -97,6 +109,7 @@ group_known() {
 add_group() {
   local name="$1"
   local existing
+  name="$(normalize_group "$name")"
   group_known "$name" || die "Неизвестный набор: $name"
   for existing in "${SELECTED[@]+"${SELECTED[@]}"}"; do
     [[ "$existing" == "$name" ]] && return 0
@@ -130,6 +143,7 @@ apply_profile() {
       add_group go
       add_group databases
       add_group monitoring
+      add_group silo
       ;;
     *) die "Неизвестный профиль: $1" ;;
   esac
@@ -182,13 +196,11 @@ interactive_menu() {
   local nums=()
   IFS=',' read -r -a nums <<<"$answer"
   for num in "${nums[@]}"; do
-    case "$num" in
-      1) add_group caddy ;;
-      2) add_group go ;;
-      3) add_group databases ;;
-      4) add_group monitoring ;;
-      *) die "Неизвестный пункт меню: $num" ;;
-    esac
+    if [[ "$num" =~ ^[0-9]+$ ]] && ((num >= 1 && num <= ${#OPTIONAL_GROUPS[@]})); then
+      add_group "${OPTIONAL_GROUPS[$((num - 1))]%%|*}"
+    else
+      die "Неизвестный пункт меню: $num"
+    fi
   done
 }
 
@@ -210,6 +222,7 @@ run_selected() {
       go) module_golang ;;
       databases) module_databases ;;
       monitoring) module_monitoring ;;
+      silo) module_silo ;;
     esac
   done
 }
