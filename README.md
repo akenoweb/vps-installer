@@ -23,28 +23,32 @@
 
 ## Как запустить на новой VPS
 
-Репозиторий должен быть доступен серверу по git: публичный HTTPS или SSH с ключом на этой машине.
-
-На пустой VPS, от root, подставьте свою git-ссылку:
+После публикации репозитория достаточно одной команды в терминале сервера. `install.sh` сам скачает код и запустит установку.
 
 ```bash
-apt-get update && apt-get install -y git ca-certificates
-git clone <GIT_URL> /opt/vps-bootstrap
-bash /opt/vps-bootstrap/install.sh
+bash <(curl -fsSL <RAW_INSTALL_URL>)
 ```
 
-Одной строкой, если git уже стоит:
+Если на пустой ОС ещё нет `curl`:
 
 ```bash
-bash -c 'apt-get update && apt-get install -y git ca-certificates && git clone <GIT_URL> /opt/vps-bootstrap && bash /opt/vps-bootstrap/install.sh'
+apt-get update && apt-get install -y curl ca-certificates
+bash <(curl -fsSL <RAW_INSTALL_URL>)
 ```
 
-`install.sh` при повторном запуске делает `git pull` и снова вызывает `setup.sh`. Флаги настройки можно передать сразу:
+Для GitHub ссылка на скрипт выглядит так:
 
 ```bash
-bash /opt/vps-bootstrap/install.sh --yes
-bash /opt/vps-bootstrap/install.sh --with caddy,go
-bash /opt/vps-bootstrap/install.sh --repo <GIT_URL> --profile backend
+bash <(curl -fsSL https://raw.githubusercontent.com/<USER>/<REPO>/main/install.sh)
+```
+
+Перед этим в `install.sh` нужно прописать clone URL репозитория в `DEFAULT_REPO_URL`. Тогда серверу не нужно ничего клонировать вручную.
+
+Сразу с флагами:
+
+```bash
+bash <(curl -fsSL <RAW_INSTALL_URL>) --yes
+bash <(curl -fsSL <RAW_INSTALL_URL>) --with caddy,go
 ```
 
 Если удобнее скопировать файлы вручную:
