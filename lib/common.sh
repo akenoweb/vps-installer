@@ -305,3 +305,94 @@ require_root() {
     die "Запустите скрипт от root: sudo bash setup.sh"
   fi
 }
+
+PICKED_HOST_PORTS=""
+
+port_can_bind() {
+  local port="$1"
+  python3 - "$port" <<'PY'
+import socket, sys
+port = int(sys.argv[1])
+sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try:
+    sock.bind(("127.0.0.1", port))
+except OSError:
+    raise SystemExit(1)
+finally:
+    sock.close()
+PY
+}
+
+port_reserved_in_run() {
+  local port="$1"
+  [[ " ${PICKED_HOST_PORTS} " == *" ${port} "* ]]
+}
+
+reserve_host_port() {
+  local port="$1"
+  PICKED_HOST_PORTS+=" ${port}"
+}
+
+docker_port_owner() {
+  local port="$1"
+  have_cmd docker || return 1
+  docker ps --filter "publish=${port}" --format '{{.Names}}' 2>/dev/null
+}
+
+silo_owns_port() {
+  local port="$1"
+  [[ -f /etc/default/silo ]] || return 1
+  grep -Eq -- "127\\.0\\.0\\.1:${port}" /etc/default/silo || return 1
+  if have_systemd && systemctl is-active --quiet silo; then
+    return 0
+  fi
+  pgrep -x silo >/dev/null 2>&1
+}
+
+port_owned_by() {
+  local port="$1"
+  local owner="$2"
+  local names
+  [[ -n "$owner" ]] || return 1
+  if [[ "$owner" == "silo" ]]; then
+    silo_owns_port "$port"
+    return $?
+  fi
+  names="$(docker_port_owner "$port" || true)"
+  [[ "$names" == *"$owner"* ]]
+}
+
+pick_host_port() {
+  local preferred="$1"
+  local owner="${2:-}"
+  local saved="${3:-}"
+  local start candidate
+  local -a candidates=()
+
+  PICK_HOST_PORT_RESULT=""
+
+  if [[ -n "$saved" ]]; then
+    candidates+=("$saved")
+  fi
+  candidates+=("$preferred")
+  start=$((preferred + 1))
+  for candidate in $(seq "$start" $((preferred + 50))); do
+    candidates+=("$candidate")
+  done
+
+  for candidate in "${candidates[@]}"; do
+    [[ "$candidate" =~ ^[0-9]+$ ]] || continue
+    port_reserved_in_run "$candidate" && continue
+    if port_can_bind "$candidate" || port_owned_by "$candidate" "$owner"; then
+      if [[ "$candidate" != "$preferred" ]]; then
+        warn "Порт ${preferred} занят, беру свободный ${candidate}"
+      fi
+      reserve_host_port "$candidate"
+      PICK_HOST_PORT_RESULT="$candidate"
+      return 0
+    fi
+  done
+
+  die "Не нашёл свободный порт рядом с ${preferred}"
+}

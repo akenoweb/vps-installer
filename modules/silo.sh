@@ -2,8 +2,32 @@
 # Silo: MinIO-compatible S3 object storage on localhost.
 
 SILO_DATA_DIR="${SILO_DATA_DIR:-/var/lib/silo}"
+SILO_API_PORT="9000"
+SILO_CONSOLE_PORT="9001"
 SILO_API_ADDR="127.0.0.1:9000"
 SILO_CONSOLE_ADDR="127.0.0.1:9001"
+
+saved_silo_port() {
+  local kind="$1"
+  local value=""
+  if [[ -f /etc/default/silo ]]; then
+    if [[ "$kind" == "api" ]]; then
+      value="$(sed -n 's/.*--address 127\.0\.0\.1:\([0-9][0-9]*\).*/\1/p' /etc/default/silo | head -n1)"
+    else
+      value="$(sed -n 's/.*--console-address 127\.0\.0\.1:\([0-9][0-9]*\).*/\1/p' /etc/default/silo | head -n1)"
+    fi
+  fi
+  printf '%s' "$value"
+}
+
+choose_silo_ports() {
+  pick_host_port 9000 silo "$(saved_silo_port api)"
+  SILO_API_PORT="$PICK_HOST_PORT_RESULT"
+  pick_host_port 9001 silo "$(saved_silo_port console)"
+  SILO_CONSOLE_PORT="$PICK_HOST_PORT_RESULT"
+  SILO_API_ADDR="127.0.0.1:${SILO_API_PORT}"
+  SILO_CONSOLE_ADDR="127.0.0.1:${SILO_CONSOLE_PORT}"
+}
 
 github_latest_deb() {
   local repo="$1"
@@ -89,9 +113,11 @@ configure_silo() {
   pass="$(ensure_secret SILO_ROOT_PASSWORD)"
 
   if [[ "$DRY_RUN" == "1" ]]; then
-    info "dry-run: configure Silo on ${SILO_API_ADDR}, data ${SILO_DATA_DIR}"
+    info "dry-run: configure Silo on free localhost ports, data ${SILO_DATA_DIR}"
     return 0
   fi
+
+  choose_silo_ports
 
   if ! id -u silo >/dev/null 2>&1; then
     die "После установки пакета silo не найден системный пользователь silo"
@@ -127,6 +153,7 @@ module_silo() {
 
   if [[ "$DRY_RUN" == "1" ]]; then
     info "dry-run: download and install latest Silo and mcli debs for ${OS_ARCH}"
+    info "dry-run: pick free localhost ports for S3 API and console"
     configure_silo
     mark_done silo
     return 0
@@ -151,7 +178,7 @@ module_silo() {
   info "Консоль:    http://${SILO_CONSOLE_ADDR}"
   info "Логин:      $(silo_root_user) / пароль в ${SECRETS_FILE}"
   info "Клиент:     mcli alias set local http://${SILO_API_ADDR} USER PASSWORD"
-  info "Снаружи сервис не публикуется. Для консоли: ssh -L 9001:127.0.0.1:9001 root@server"
+  info "Снаружи сервис не публикуется. Для консоли: ssh -L ${SILO_CONSOLE_PORT}:127.0.0.1:${SILO_CONSOLE_PORT} root@server"
 
   mark_done silo
 }
